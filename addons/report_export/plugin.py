@@ -1,0 +1,87 @@
+"""HTML inventory report add-on."""
+
+import html
+from datetime import datetime, timezone
+from pathlib import Path
+from tkinter import filedialog, ttk
+
+from cybrot.case_store import list_artifacts, list_audit_events, list_evidence, record_event, sha256_file
+
+
+class CaseReport:
+    name = "Case Report"
+    version = "1.0.0"
+    description = "Export an HTML case inventory with evidence hashes and audit history."
+
+    def create_page(self, parent: ttk.Frame, context):
+        ttk.Label(parent, text="Case report", font=("Segoe UI", 16, "bold")).pack(anchor="w")
+        ttk.Label(parent, text="Generate an HTML inventory report with case metadata, evidence references, and recent audit events.",
+                  foreground="#64778c", wraplength=900).pack(anchor="w", pady=(4, 14))
+        ttk.Label(parent, text="This report does not include parsed messages or file contents. HTML export is the first supported format.",
+                  foreground="#64778c", wraplength=900).pack(anchor="w", pady=(0, 14))
+        status = ttk.Label(parent, text="No case open", foreground="#64778c")
+        status.pack(anchor="w")
+
+        def export_report():
+            case = context.get_case()
+            case_dir = context.case_directory()
+            if not case or not case_dir:
+                context.notify("No case open", "Open or create a case before exporting a report.")
+                return
+            target = filedialog.asksaveasfilename(
+                title="Save case report", parent=parent.winfo_toplevel(),
+                initialdir=str(case_dir / "exports"),
+                initialfile=f"{case['case_id']}-inventory-report.html",
+                defaultextension=".html", filetypes=[("HTML report", "*.html")],
+            )
+            if not target:
+                return
+            evidence = list_evidence(case_dir)
+            artifacts = list_artifacts(case_dir)
+            events = list_audit_events(case_dir, limit=1000)
+            generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            evidence_rows = "".join(
+                "<tr>" + "".join(f"<td>{html.escape(str(value or '—'))}</td>" for value in (
+                    item["file_name"], item["file_size"], item["sha256"], item["hash_status"], item["source_path"])) + "</tr>"
+                for item in evidence
+            ) or '<tr><td colspan="5">No evidence files cataloged.</td></tr>'
+            event_rows = "".join(
+                "<tr>" + "".join(f"<td>{html.escape(str(value))}</td>" for value in (
+                    event["occurred_at"], event["actor"], event["action"], event["details_json"])) + "</tr>"
+                for event in events
+            ) or '<tr><td colspan="4">No audit events recorded.</td></tr>'
+            artifact_rows = "".join(
+                "<tr>" + "".join(f"<td>{html.escape(str(value or '—'))}</td>" for value in (
+                    item["artifact_type"], item["event_time"], item["title"], item["file_name"],
+                    item["source_locator"], item["details"])) + "</tr>"
+                for item in artifacts
+            ) or '<tr><td colspan="6">No parsed records in this case.</td></tr>'
+            document = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Cybrot case {html.escape(case['case_id'])}</title>
+<style>body{{font:15px Segoe UI,Arial,sans-serif;color:#172b40;margin:36px}}h1,h2{{color:#10243a}}table{{border-collapse:collapse;width:100%;margin:12px 0 30px}}th,td{{border:1px solid #ccd6e0;padding:8px;text-align:left;overflow-wrap:anywhere}}th{{background:#eaf0f6}}.meta{{line-height:1.8}}.muted{{color:#53677b}}</style></head><body>
+<h1>Cybrot Android Forensics Tool</h1><h2>Case inventory report</h2>
+<div class="meta"><b>Case ID:</b> {html.escape(case['case_id'])}<br>
+<b>Case name:</b> {html.escape(case['name'])}<br><b>Examiner:</b> {html.escape(case['examiner'])}<br>
+<b>Organization:</b> {html.escape(case.get('organization', '') or '—')}<br>
+<b>Case created:</b> {html.escape(case['created_at'])}<br><b>Generated (UTC):</b> {html.escape(generated)}<br>
+<b>Evidence items:</b> {len(evidence)}</div>
+<p class="muted">This report summarizes case inventory and parsed records from supported databases. It is not a forensic certification.</p>
+<h2>Evidence inventory</h2><table><thead><tr><th>File</th><th>Bytes</th><th>SHA-256</th><th>Hash status</th><th>Source path</th></tr></thead><tbody>{evidence_rows}</tbody></table>
+<h2>Parsed records (up to 5,000)</h2><table><thead><tr><th>Type</th><th>Time (UTC)</th><th>Record</th><th>Evidence file</th><th>Source row</th><th>Fields (JSON)</th></tr></thead><tbody>{artifact_rows}</tbody></table>
+<h2>Audit history (up to 1,000 recent events)</h2><table><thead><tr><th>UTC time</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead><tbody>{event_rows}</tbody></table>
+<p class="muted">Generated by Cybrot version {html.escape(str(case.get('app_version', 'unknown')))}.</p></body></html>"""
+            output = Path(target)
+            output.write_text(document, encoding="utf-8")
+            digest = sha256_file(output)
+            record_event(case_dir, case["examiner"], "report_exported", {
+                "path": str(output.resolve()), "sha256": digest, "generated_at": generated,
+            })
+            context.refresh_case()
+            status.configure(text=f"Report saved: {output}  |  SHA-256: {digest}")
+
+        ttk.Button(parent, text="Export HTML case report", command=export_report).pack(anchor="w", pady=(14, 0))
+
+
+def create_plugin():
+    return CaseReport()
