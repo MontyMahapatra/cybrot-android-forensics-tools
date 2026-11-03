@@ -9,6 +9,8 @@ Cybrot is a modular desktop application for organizing Android investigation cas
 
 Requirements: Windows 10 or later, or macOS 12 or later, and Python 3.10+ with Tkinter. The application uses only the Python standard library; `requirements.txt` documents runtime packages (currently none).
 
+See [INSTALLATION.md](INSTALLATION.md) for the full requirements installation command, platform prerequisites, and launch instructions.
+
 On Windows, run in PowerShell from the project directory:
 
 ```powershell

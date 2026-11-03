@@ -1,2 +1,6 @@
-# Cybrot uses only the Python standard library at runtime.
-# Tkinter is included with the recommended Python.org installers for Windows and macOS.
+# Install the runtime dependencies for Cybrot with:
+#   python -m pip install -r requirements.txt
+#
+# Cybrot currently needs no third-party Python packages. It uses the standard
+# library, including sqlite3. Tkinter is supplied by the Python installation
+# on Windows/macOS and cannot be installed from PyPI with this file.
