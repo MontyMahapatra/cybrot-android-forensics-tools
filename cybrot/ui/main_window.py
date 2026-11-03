@@ -9,6 +9,12 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+# Ensure project root is available for package imports
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from cybrot.case_store import create_case, list_audit_events, list_evidence, open_case
 from cybrot.plugin_api import PluginContext
 from cybrot.plugin_loader import PluginRecord, discover_plugins
