@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
+import tempfile
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -14,7 +16,7 @@ from typing import Any, Iterator
 from cybrot import __version__
 
 DB_NAME = "cybrot_case.sqlite3"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 
 
 def utc_now() -> str:
@@ -65,6 +67,7 @@ def create_case(case_dir: Path, *, case_id: str, name: str, examiner: str,
             CREATE TABLE evidence_items (
                 evidence_id TEXT PRIMARY KEY,
                 source_path TEXT NOT NULL,
+                evidence_path TEXT,
                 file_name TEXT NOT NULL,
                 file_size INTEGER NOT NULL,
                 modified_at TEXT,
@@ -80,7 +83,9 @@ def create_case(case_dir: Path, *, case_id: str, name: str, examiner: str,
                 occurred_at TEXT NOT NULL,
                 actor TEXT NOT NULL,
                 action TEXT NOT NULL,
-                details_json TEXT NOT NULL
+                details_json TEXT NOT NULL,
+                previous_hash TEXT,
+                event_hash TEXT
             );
             CREATE TABLE parsed_artifacts (
                 artifact_id TEXT PRIMARY KEY,
@@ -112,11 +117,23 @@ def create_case(case_dir: Path, *, case_id: str, name: str, examiner: str,
 
 
 def _audit(conn: sqlite3.Connection, actor: str, action: str, details: dict[str, Any]) -> None:
-    conn.execute(
-        "INSERT INTO audit_events VALUES (?, ?, ?, ?, ?)",
-        (str(uuid.uuid4()), utc_now(), actor, action,
-         json.dumps(details, ensure_ascii=False, sort_keys=True)),
-    )
+    event_id, occurred_at = str(uuid.uuid4()), utc_now()
+    details_json = json.dumps(details, ensure_ascii=False, sort_keys=True)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_events)")}
+    if {"previous_hash", "event_hash"}.issubset(columns):
+        previous = conn.execute("SELECT event_hash FROM audit_events ORDER BY rowid DESC LIMIT 1").fetchone()
+        previous_hash = previous[0] if previous else "0" * 64
+        payload = {"event_id": event_id, "occurred_at": occurred_at, "actor": actor,
+                   "action": action, "details_json": details_json, "previous_hash": previous_hash}
+        event_hash = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":")).encode("utf-8")).hexdigest()
+        conn.execute("""INSERT INTO audit_events
+            (event_id, occurred_at, actor, action, details_json, previous_hash, event_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (event_id, occurred_at, actor, action, details_json, previous_hash, event_hash))
+    else:
+        conn.execute("INSERT INTO audit_events (event_id, occurred_at, actor, action, details_json) VALUES (?, ?, ?, ?, ?)",
+                     (event_id, occurred_at, actor, action, details_json))
 
 
 def open_case(case_dir: Path) -> dict[str, Any]:
@@ -158,6 +175,61 @@ def _migrate_schema(conn: sqlite3.Connection, version: int) -> None:
         actor = json.loads(examiner_row[0]) if examiner_row else "Cybrot"
         _audit(conn, actor, "case_schema_migrated", {"from_version": version, "to_version": 2})
         conn.commit()
+    if version < 3:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(evidence_items)")}
+        if "evidence_path" not in columns:
+            conn.execute("ALTER TABLE evidence_items ADD COLUMN evidence_path TEXT")
+        conn.execute("UPDATE case_metadata SET value=? WHERE key='schema_version'",
+                     (json.dumps(3),))
+        examiner_row = conn.execute("SELECT value FROM case_metadata WHERE key='examiner'").fetchone()
+        actor = json.loads(examiner_row[0]) if examiner_row else "Cybrot"
+        _audit(conn, actor, "case_schema_migrated", {"from_version": 2, "to_version": 3})
+        conn.commit()
+
+    if version < 4:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_events)")}
+        if "previous_hash" not in columns:
+            conn.execute("ALTER TABLE audit_events ADD COLUMN previous_hash TEXT")
+        if "event_hash" not in columns:
+            conn.execute("ALTER TABLE audit_events ADD COLUMN event_hash TEXT")
+        previous_hash = "0" * 64
+        rows = conn.execute("SELECT event_id, occurred_at, actor, action, details_json FROM audit_events ORDER BY rowid").fetchall()
+        for row in rows:
+            payload = {"event_id": row["event_id"], "occurred_at": row["occurred_at"],
+                       "actor": row["actor"], "action": row["action"],
+                       "details_json": row["details_json"], "previous_hash": previous_hash}
+            event_hash = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":")).encode("utf-8")).hexdigest()
+            conn.execute("UPDATE audit_events SET previous_hash=?, event_hash=? WHERE event_id=?",
+                         (previous_hash, event_hash, row["event_id"]))
+            previous_hash = event_hash
+        conn.execute("UPDATE case_metadata SET value=? WHERE key='schema_version'", (json.dumps(4),))
+        examiner_row = conn.execute("SELECT value FROM case_metadata WHERE key='examiner'").fetchone()
+        actor = json.loads(examiner_row[0]) if examiner_row else "Cybrot"
+        _audit(conn, actor, "case_schema_migrated", {"from_version": 3, "to_version": 4})
+        conn.commit()
+
+
+
+def verify_audit_chain(case_dir: Path) -> dict[str, Any]:
+    """Verify the local SHA-256 hash chain; this is tamper-evident, not immutable."""
+    with _connect(case_dir) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_events)")}
+        if not {"previous_hash", "event_hash"}.issubset(columns):
+            return {"valid": False, "checked_events": 0, "reason": "Audit hash-chain migration is required."}
+        rows = conn.execute("SELECT event_id, occurred_at, actor, action, details_json, previous_hash, event_hash FROM audit_events ORDER BY rowid").fetchall()
+    previous_hash = "0" * 64
+    for index, row in enumerate(rows, start=1):
+        payload = {"event_id": row["event_id"], "occurred_at": row["occurred_at"],
+                   "actor": row["actor"], "action": row["action"],
+                   "details_json": row["details_json"], "previous_hash": previous_hash}
+        calculated = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":")).encode("utf-8")).hexdigest()
+        if row["previous_hash"] != previous_hash or row["event_hash"] != calculated:
+            return {"valid": False, "checked_events": index - 1,
+                    "failed_event_id": row["event_id"], "reason": "Hash-chain mismatch."}
+        previous_hash = row["event_hash"]
+    return {"valid": True, "checked_events": len(rows), "head_hash": previous_hash}
 
 
 def get_evidence(case_dir: Path, evidence_id: str) -> dict[str, Any] | None:
@@ -237,7 +309,7 @@ def verify_evidence(case_dir: Path, evidence_id: str, actor: str) -> dict[str, A
             raise KeyError(f"Evidence item not found: {evidence_id}")
         record = dict(row)
 
-    source = Path(record["source_path"])
+    source = Path(record.get("evidence_path") or record["source_path"])
     observed = None
     if not source.is_file():
         status = "missing"
@@ -259,52 +331,100 @@ def verify_evidence(case_dir: Path, evidence_id: str, actor: str) -> dict[str, A
             status = f"error: {exc}"
 
     result = {
-        "evidence_id": evidence_id, "source_path": str(source),
-        "expected_sha256": record["sha256"], "observed_sha256": observed,
-        "status": status, "checked_at": utc_now(),
+        "evidence_id": evidence_id, "source_path": record["source_path"],
+        "evidence_path": str(source), "expected_sha256": record["sha256"],
+        "observed_sha256": observed, "status": status, "checked_at": utc_now(),
     }
     record_event(case_dir, actor, "evidence_integrity_check", result)
     return result
 
 
+def _copy_and_hash(source: Path, destination: Path) -> tuple[str, os.stat_result]:
+    """Copy an evidence source into the case store while hashing the copied bytes."""
+    import os
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=".cybrot-", suffix=".partial", dir=destination.parent)
+    temp_path = Path(temp_name)
+    digest = hashlib.sha256()
+    try:
+        with source.open("rb") as src, os.fdopen(fd, "wb") as dst:
+            before_fd = os.fstat(src.fileno())
+            while chunk := src.read(1024 * 1024):
+                digest.update(chunk)
+                dst.write(chunk)
+            dst.flush()
+            os.fsync(dst.fileno())
+            after_fd = os.fstat(src.fileno())
+        after_path = source.stat()
+        stable = (
+            before_fd.st_size == after_fd.st_size == after_path.st_size
+            and before_fd.st_mtime_ns == after_fd.st_mtime_ns == after_path.st_mtime_ns
+            and before_fd.st_ino == after_fd.st_ino
+        )
+        if not stable:
+            raise RuntimeError("Source changed while evidence was being copied; import was rejected.")
+        observed = digest.hexdigest()
+        if sha256_file(temp_path) != observed:
+            raise RuntimeError("Managed evidence copy failed its post-copy SHA-256 verification.")
+        temp_path.replace(destination)
+        return observed, before_fd
+    except Exception:
+        temp_path.unlink(missing_ok=True)
+        destination.unlink(missing_ok=True)
+        raise
+
+
 def import_evidence(case_dir: Path, paths: list[Path], examiner: str) -> list[dict[str, Any]]:
-    """Catalog original files by reference; never writes to source files."""
+    """Create verified managed evidence copies; original source files remain untouched."""
     imported: list[dict[str, Any]] = []
-    with _connect(case_dir) as conn:
-        for source in paths:
-            source = source.expanduser().resolve(strict=True)
-            if not source.is_file():
-                raise ValueError(f"Only individual files can be imported for now: {source}")
-            before = source.stat()
-            try:
-                digest = sha256_file(source)
-                status = "complete"
-            except OSError:
-                digest = None
-                status = "failed"
-            duplicate = None
-            if digest:
+    try:
+        with _connect(case_dir) as conn:
+            for item in paths:
+                source = item.expanduser().resolve(strict=True)
+                if not source.is_file():
+                    raise ValueError(f"Only individual files can be imported for now: {source}")
+                evidence_id = str(uuid.uuid4())
+                destination = (case_dir / "evidence" / evidence_id / source.name).resolve()
+                try:
+                    destination.relative_to((case_dir / "evidence").resolve())
+                except ValueError as exc:
+                    raise ValueError("Evidence destination escaped the case evidence directory.") from exc
+                digest, source_stat = _copy_and_hash(source, destination)
                 row = conn.execute("SELECT evidence_id FROM evidence_items WHERE sha256=? LIMIT 1",
                                    (digest,)).fetchone()
                 duplicate = row["evidence_id"] if row else None
-            evidence_id = str(uuid.uuid4())
-            record = {
-                "evidence_id": evidence_id, "source_path": str(source),
-                "file_name": source.name, "file_size": before.st_size,
-                "modified_at": datetime.fromtimestamp(before.st_mtime, timezone.utc).isoformat(timespec="seconds"),
-                "imported_at": utc_now(), "examiner": examiner,
-                "sha256": digest, "hash_status": status,
-                "copy_mode": "reference", "duplicate_of": duplicate,
-            }
-            conn.execute("""INSERT INTO evidence_items
-                (evidence_id, source_path, file_name, file_size, modified_at, imported_at,
-                 examiner, sha256, hash_status, copy_mode, duplicate_of)
-                VALUES (:evidence_id, :source_path, :file_name, :file_size, :modified_at,
-                 :imported_at, :examiner, :sha256, :hash_status, :copy_mode, :duplicate_of)""", record)
-            _audit(conn, examiner, "evidence_imported", {
-                "evidence_id": evidence_id, "source_path": str(source), "sha256": digest,
-                "hash_status": status, "duplicate_of": duplicate,
-            })
-            imported.append(record)
-        conn.commit()
+                record = {
+                    "evidence_id": evidence_id, "source_path": str(source),
+                    "evidence_path": str(destination), "file_name": source.name,
+                    "file_size": source_stat.st_size,
+                    "modified_at": datetime.fromtimestamp(source_stat.st_mtime, timezone.utc).isoformat(timespec="seconds"),
+                    "imported_at": utc_now(), "examiner": examiner, "sha256": digest,
+                    "hash_status": "complete", "copy_mode": "managed_copy", "duplicate_of": duplicate,
+                }
+                try:
+                    conn.execute("""INSERT INTO evidence_items
+                        (evidence_id, source_path, evidence_path, file_name, file_size, modified_at,
+                         imported_at, examiner, sha256, hash_status, copy_mode, duplicate_of)
+                        VALUES (:evidence_id, :source_path, :evidence_path, :file_name, :file_size,
+                         :modified_at, :imported_at, :examiner, :sha256, :hash_status, :copy_mode, :duplicate_of)""", record)
+                    _audit(conn, examiner, "evidence_imported", {
+                        "evidence_id": evidence_id, "source_path": str(source),
+                        "evidence_path": str(destination), "sha256": digest,
+                        "copy_mode": "managed_copy", "duplicate_of": duplicate,
+                    })
+                except Exception:
+                    destination.unlink(missing_ok=True)
+                    raise
+                imported.append(record)
+            conn.commit()
+    except Exception:
+        for record in imported:
+            managed_path = Path(record["evidence_path"])
+            managed_path.unlink(missing_ok=True)
+            try:
+                managed_path.parent.rmdir()
+            except OSError:
+                pass
+        raise
     return imported

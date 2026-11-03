@@ -1,7 +1,7 @@
 [project]
 name = "cybrot-android-forensics-tools"
-version = "0.2.0"
-description = "Modular Windows case-management and Android SQLite artifact review utility"
+version = "0.2.1"
+description = "Cybrot Android forensic case management and artifact analysis workstation"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -12,5 +12,5 @@ dependencies = []
 
 [tool.cybrot]
 addon-api-version = 1
-desktop-ui = "Tkinter"
+desktop-ui = "Tkinter (incremental hybrid presentation layer)"
 case-database = "SQLite"
