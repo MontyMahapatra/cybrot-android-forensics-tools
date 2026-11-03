@@ -91,5 +91,5 @@ def _load_entry(record: PluginRecord, entry_path: Path) -> None:
         record.module = module
     except Exception as exc:
         sys.modules.pop(module_name, None)
-        record.error = f"Plug-in failed to load: {exc}\\n{traceback.format_exc(limit=4)}"
+        record.error = f"Plug-in failed to load: {exc}"
 
