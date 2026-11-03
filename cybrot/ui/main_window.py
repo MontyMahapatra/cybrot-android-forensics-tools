@@ -158,7 +158,7 @@ class CybrotApp(tk.Tk):
         ttk.Label(self.addons_page, text="Feature add-ons", font=("Segoe UI", 17, "bold")).pack(anchor="w")
         ttk.Label(self.addons_page,
                   text="Add-ons live in the app's addons folder. Enable or disable them here; restart Cybrot to apply changes.",
-                  foreground="#64778c", wraplength=900).pack(anchor="w", pady=(4, 14))
+                  foreground=self.colors["muted"], wraplength=900).pack(anchor="w", pady=(4, 14))
         table = ttk.Treeview(self.addons_page, columns=("version", "state", "description", "status"), show="tree headings", height=12)
         table.heading("#0", text="Add-on")
         for column, title, width in [("version", "Version", 90), ("state", "Enabled", 80),
@@ -177,7 +177,7 @@ class CybrotApp(tk.Tk):
                   foreground=self.colors["warning"], wraplength=620).pack(side="right")
         if not self.plugin_records:
             ttk.Label(self.addons_page, text="No add-ons found. Add a folder containing plugin.json and plugin.py to the addons directory.",
-                      foreground="#64778c").pack(anchor="w", pady=12)
+                      foreground=self.colors["muted"]).pack(anchor="w", pady=12)
 
     def toggle_addon(self, table: ttk.Treeview) -> None:
         selection = table.selection()
