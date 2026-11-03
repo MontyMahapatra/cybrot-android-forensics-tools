@@ -1,0 +1,2 @@
+# Cybrot uses only the Python standard library at runtime.
+# Tkinter is included with the recommended Python.org installers for Windows and macOS.

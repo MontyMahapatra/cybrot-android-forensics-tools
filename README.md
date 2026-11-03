@@ -1,21 +1,32 @@
 # Cybrot Android Forensics Tool
 
 **Current version: 0.2.0**  
-Windows desktop case and Android artifact review tool with a modular core and optional add-ons.
+Desktop case and Android artifact review tool with a modular core and optional add-ons.
 
-Cybrot is a modular Windows desktop application for organizing Android investigation cases. The core handles case creation, local SQLite metadata, evidence references, hashing, and shared APIs. Optional features load from separate add-on folders.
+Cybrot is a modular desktop application for organizing Android investigation cases. The core handles case creation, local SQLite metadata, evidence references, hashing, and shared APIs. Optional features load from separate add-on folders.
 
-## Run from source
+## Install from source
 
-Requirements: Windows 10 or later and Python 3.10+ with Tkinter. The application uses only the Python standard library.
+Requirements: Windows 10 or later, or macOS 12 or later, and Python 3.10+ with Tkinter. The application uses only the Python standard library; `requirements.txt` documents runtime packages (currently none).
 
-From PowerShell in the project directory:
+On Windows, run in PowerShell from the project directory:
 
 ```powershell
+.\install_windows.ps1
 .\run_cybrot.ps1
 ```
 
-The launcher reports a clear setup message if Python is not installed. The case core and built-in add-ons do not require third-party runtime packages.
+On macOS, run in Terminal from the project directory:
+
+```sh
+chmod +x install_macos.sh run_cybrot.sh
+./install_macos.sh
+./run_cybrot.sh
+```
+
+Use Python 3.10 or newer with Tkinter. The Python.org installers are recommended; some macOS Python installations may need separate Tcl/Tk support. The installer creates a project-local `.venv` and installs `requirements.txt` into it. Runtime packages are currently all in the Python standard library.
+
+Alternatively, run without a virtual environment using `python app.py` (Windows) or `python3 app.py` (macOS).
 
 ## Build a standalone Windows folder
 
@@ -51,7 +62,7 @@ Cybrot currently references source evidence in place; it does not copy source fi
 
 The current release is `0.2.0`. See [CHANGELOG.md](CHANGELOG.md) for changes and [VERSION](VERSION) for the release version. The repository excludes generated build folders and release binaries; use the Windows build script to recreate them.
 
-Close Cybrot before copying or replacing an add-on. Only install add-on code from sources you trust; it runs with your Windows account permissions.
+Close Cybrot before copying or replacing an add-on. Only install add-on code from sources you trust; it runs with your account permissions.
 
 ## Current product boundary
 
