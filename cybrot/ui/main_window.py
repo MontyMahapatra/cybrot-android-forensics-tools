@@ -121,7 +121,7 @@ class CybrotApp(tk.Tk):
     def _build_overview(self) -> None:
         ttk.Label(self.overview_page, text="Investigation workspace", font=("Segoe UI", 19, "bold")).pack(anchor="w")
         ttk.Label(self.overview_page, text="Manage case metadata and install optional feature add-ons.",
-                  foreground="#64778c").pack(anchor="w", pady=(3, 18))
+                  foreground=self.colors["muted"]).pack(anchor="w", pady=(3, 18))
         card = ttk.LabelFrame(self.overview_page, text="Current case", padding=16)
         card.pack(fill="x", pady=(0, 16))
         self.case_summary = ttk.Label(card, text="No case is open. Create a case to begin.", style="Card.TLabel", justify="left")
@@ -174,7 +174,7 @@ class CybrotApp(tk.Tk):
         controls.pack(fill="x", pady=(12, 0))
         ttk.Button(controls, text="Enable / disable selected", command=lambda: self.toggle_addon(table)).pack(side="left")
         ttk.Label(controls, text="Only install add-ons from sources you trust; add-on code runs with your Windows account permissions.",
-                  foreground="#8a5b30", wraplength=620).pack(side="right")
+                  foreground=self.colors["warning"], wraplength=620).pack(side="right")
         if not self.plugin_records:
             ttk.Label(self.addons_page, text="No add-ons found. Add a folder containing plugin.json and plugin.py to the addons directory.",
                       foreground="#64778c").pack(anchor="w", pady=12)
@@ -240,7 +240,11 @@ class CybrotApp(tk.Tk):
         paths = self._choose_files()
         if not paths:
             return
-        self._start_background("Hashing and cataloging evidence…", lambda: self._import_files(paths), self._import_complete)
+        case_dir = Path(self.case["directory"]).resolve()
+        examiner = self.case["examiner"]
+        self._start_background("Creating verified evidence copies…",
+                               lambda: self._import_files(paths, case_dir, examiner),
+                               self._import_complete)
 
     def add_evidence_folder(self) -> None:
         if not self.case:
@@ -249,6 +253,7 @@ class CybrotApp(tk.Tk):
         if not folder:
             return
         case_dir = Path(self.case["directory"]).resolve()
+        examiner = self.case["examiner"]
 
         def collect_and_import():
             files = []
@@ -264,7 +269,7 @@ class CybrotApp(tk.Tk):
                 files.append(resolved)
             if not files:
                 raise ValueError("No regular evidence files were found in that folder.")
-            return self._import_files(tuple(str(path) for path in files))
+            return self._import_files(tuple(str(path) for path in files), case_dir, examiner)
 
         self._start_background("Hashing and cataloging folder contents…", collect_and_import, self._import_complete)
 
@@ -319,11 +324,10 @@ class CybrotApp(tk.Tk):
         self._refresh_case()
         messagebox.showinfo("Evidence import complete", text, parent=self)
 
-    def _import_files(self, paths: tuple[str, ...]) -> list[dict]:
-        if not self.case:
-            raise ValueError("Open a case before importing evidence.")
+    def _import_files(self, paths: tuple[str, ...], case_dir: Path, examiner: str) -> list[dict]:
+        # Capture case context on the UI thread before starting background work.
         from cybrot.case_store import import_evidence
-        return import_evidence(Path(self.case["directory"]), [Path(item) for item in paths], self.case["examiner"])
+        return import_evidence(case_dir, [Path(item) for item in paths], examiner)
 
     def _refresh_case(self) -> None:
         if not self.case:
