@@ -13,7 +13,7 @@ The standard library already provides SQLite support (`sqlite3`), file hashing, 
 ## Windows
 
 1. Install Python 3.10 or newer from [python.org](https://www.python.org/downloads/windows/). In the installer, enable **Add Python to PATH** and keep the Tcl/Tk feature selected.
-2. Open PowerShell in the folder containing Cybrot.
+2. Open the folder containing Cybrot in File Explorer.
 3. Create a virtual environment and install the requirements:
 
    ```powershell
@@ -27,7 +27,7 @@ The standard library already provides SQLite support (`sqlite3`), file hashing, 
    .\.venv\Scripts\python.exe app.py
    ```
 
-   Or use the included scripts: `./install_windows.ps1` installs the requirements in `.venv`, then `./run_cybrot.ps1` starts the app.
+   Alternatively, double-click `install_windows.cmd`, then `run_cybrot.cmd`. The `.cmd` scripts work even when Windows PowerShell script execution is disabled. The PowerShell versions are also available if your execution policy permits them.
 
 If `python` is not recognized, reopen PowerShell after installing Python or use the Python Launcher (`py -3`). If Cybrot reports that Tkinter is missing, rerun the Python installer and add Tcl/Tk support.
 

@@ -11,11 +11,11 @@ Requirements: Windows 10 or later, or macOS 12 or later, and Python 3.10+ with T
 
 See [INSTALLATION.md](INSTALLATION.md) for the full requirements installation command, platform prerequisites, and launch instructions.
 
-On Windows, run in PowerShell from the project directory:
+On Windows, double-click `install_windows.cmd`, then double-click `run_cybrot.cmd`. These Command Prompt launchers work when PowerShell script execution is disabled. You can also run them from Command Prompt in the project directory:
 
-```powershell
-.\install_windows.ps1
-.\run_cybrot.ps1
+```bat
+install_windows.cmd
+run_cybrot.cmd
 ```
 
 On macOS, run in Terminal from the project directory:
