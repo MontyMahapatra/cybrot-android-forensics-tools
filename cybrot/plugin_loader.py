@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 import traceback
 import uuid
@@ -30,6 +31,7 @@ class PluginRecord:
 def discover_plugins(addons_dir: Path, disabled: set[str] | None = None) -> list[PluginRecord]:
     disabled = disabled or set()
     records: list[PluginRecord] = []
+    seen_ids: set[str] = set()
     if not addons_dir.is_dir():
         return records
     for folder in sorted(path for path in addons_dir.iterdir() if path.is_dir()):
@@ -40,6 +42,15 @@ def discover_plugins(addons_dir: Path, disabled: set[str] | None = None) -> list
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             plugin_id = manifest["id"]
+            if not isinstance(plugin_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", plugin_id):
+                raise ValueError("Add-on id must be 2-64 lowercase letters, digits, dots, underscores, or hyphens.")
+            if plugin_id in seen_ids:
+                raise ValueError(f"Duplicate add-on id: {plugin_id}")
+            seen_ids.add(plugin_id)
+            if not isinstance(manifest.get("name"), str) or not manifest["name"].strip():
+                raise ValueError("Add-on name must be a non-empty string.")
+            if not isinstance(manifest.get("version"), (str, int, float)):
+                raise ValueError("Add-on version must be a string or number.")
             record = PluginRecord(
                 plugin_id=plugin_id,
                 name=manifest["name"],
