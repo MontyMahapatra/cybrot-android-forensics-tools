@@ -17,7 +17,7 @@ from typing import Any, Iterator
 from cybrot import __version__
 
 DB_NAME = "cybrot_case.sqlite3"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def utc_now() -> str:
@@ -84,7 +84,9 @@ def create_case(case_dir: Path, *, case_id: str, name: str, examiner: str,
                 occurred_at TEXT NOT NULL,
                 actor TEXT NOT NULL,
                 action TEXT NOT NULL,
-                details_json TEXT NOT NULL
+                details_json TEXT NOT NULL,
+                previous_hash TEXT,
+                event_hash TEXT
             );
             CREATE TABLE parsed_artifacts (
                 artifact_id TEXT PRIMARY KEY,
@@ -116,11 +118,23 @@ def create_case(case_dir: Path, *, case_id: str, name: str, examiner: str,
 
 
 def _audit(conn: sqlite3.Connection, actor: str, action: str, details: dict[str, Any]) -> None:
-    conn.execute(
-        "INSERT INTO audit_events VALUES (?, ?, ?, ?, ?)",
-        (str(uuid.uuid4()), utc_now(), actor, action,
-         json.dumps(details, ensure_ascii=False, sort_keys=True)),
-    )
+    event_id, occurred_at = str(uuid.uuid4()), utc_now()
+    details_json = json.dumps(details, ensure_ascii=False, sort_keys=True)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_events)")}
+    if {"previous_hash", "event_hash"}.issubset(columns):
+        previous = conn.execute("SELECT event_hash FROM audit_events ORDER BY rowid DESC LIMIT 1").fetchone()
+        previous_hash = previous[0] if previous else "0" * 64
+        payload = {"event_id": event_id, "occurred_at": occurred_at, "actor": actor,
+                   "action": action, "details_json": details_json, "previous_hash": previous_hash}
+        event_hash = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":")).encode("utf-8")).hexdigest()
+        conn.execute("""INSERT INTO audit_events
+            (event_id, occurred_at, actor, action, details_json, previous_hash, event_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (event_id, occurred_at, actor, action, details_json, previous_hash, event_hash))
+    else:
+        conn.execute("INSERT INTO audit_events (event_id, occurred_at, actor, action, details_json) VALUES (?, ?, ?, ?, ?)",
+                     (event_id, occurred_at, actor, action, details_json))
 
 
 def open_case(case_dir: Path) -> dict[str, Any]:
@@ -172,6 +186,51 @@ def _migrate_schema(conn: sqlite3.Connection, version: int) -> None:
         actor = json.loads(examiner_row[0]) if examiner_row else "Cybrot"
         _audit(conn, actor, "case_schema_migrated", {"from_version": 2, "to_version": 3})
         conn.commit()
+
+    if version < 4:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_events)")}
+        if "previous_hash" not in columns:
+            conn.execute("ALTER TABLE audit_events ADD COLUMN previous_hash TEXT")
+        if "event_hash" not in columns:
+            conn.execute("ALTER TABLE audit_events ADD COLUMN event_hash TEXT")
+        previous_hash = "0" * 64
+        rows = conn.execute("SELECT event_id, occurred_at, actor, action, details_json FROM audit_events ORDER BY rowid").fetchall()
+        for row in rows:
+            payload = {"event_id": row["event_id"], "occurred_at": row["occurred_at"],
+                       "actor": row["actor"], "action": row["action"],
+                       "details_json": row["details_json"], "previous_hash": previous_hash}
+            event_hash = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":")).encode("utf-8")).hexdigest()
+            conn.execute("UPDATE audit_events SET previous_hash=?, event_hash=? WHERE event_id=?",
+                         (previous_hash, event_hash, row["event_id"]))
+            previous_hash = event_hash
+        conn.execute("UPDATE case_metadata SET value=? WHERE key='schema_version'", (json.dumps(4),))
+        examiner_row = conn.execute("SELECT value FROM case_metadata WHERE key='examiner'").fetchone()
+        actor = json.loads(examiner_row[0]) if examiner_row else "Cybrot"
+        _audit(conn, actor, "case_schema_migrated", {"from_version": 3, "to_version": 4})
+        conn.commit()
+
+
+
+def verify_audit_chain(case_dir: Path) -> dict[str, Any]:
+    """Verify the local SHA-256 hash chain; this is tamper-evident, not immutable."""
+    with _connect(case_dir) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_events)")}
+        if not {"previous_hash", "event_hash"}.issubset(columns):
+            return {"valid": False, "checked_events": 0, "reason": "Audit hash-chain migration is required."}
+        rows = conn.execute("SELECT event_id, occurred_at, actor, action, details_json, previous_hash, event_hash FROM audit_events ORDER BY rowid").fetchall()
+    previous_hash = "0" * 64
+    for index, row in enumerate(rows, start=1):
+        payload = {"event_id": row["event_id"], "occurred_at": row["occurred_at"],
+                   "actor": row["actor"], "action": row["action"],
+                   "details_json": row["details_json"], "previous_hash": previous_hash}
+        calculated = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":")).encode("utf-8")).hexdigest()
+        if row["previous_hash"] != previous_hash or row["event_hash"] != calculated:
+            return {"valid": False, "checked_events": index - 1,
+                    "failed_event_id": row["event_id"], "reason": "Hash-chain mismatch."}
+        previous_hash = row["event_hash"]
+    return {"valid": True, "checked_events": len(rows), "head_hash": previous_hash}
 
 
 def get_evidence(case_dir: Path, evidence_id: str) -> dict[str, Any] | None:
