@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import sqlite3
-import shutil
 import tempfile
 import uuid
 from contextlib import contextmanager
