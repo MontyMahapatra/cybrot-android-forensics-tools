@@ -6,12 +6,24 @@ reported as unsupported instead of being guessed at.
 
 from __future__ import annotations
 
+import sys
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from cybrot.case_store import get_evidence, record_event, sha256_file, store_analysis_results
+# Add project root to Python path
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from cybrot.case_store import (
+    get_evidence,
+    record_event,
+    sha256_file,
+    store_analysis_results,
+)
 
 
 PARSER_ID = "cybrot.android.sqlite"
