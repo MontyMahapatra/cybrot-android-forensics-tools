@@ -379,44 +379,53 @@ def _copy_and_hash(source: Path, destination: Path) -> tuple[str, os.stat_result
 def import_evidence(case_dir: Path, paths: list[Path], examiner: str) -> list[dict[str, Any]]:
     """Create verified managed evidence copies; original source files remain untouched."""
     imported: list[dict[str, Any]] = []
-    with _connect(case_dir) as conn:
-        for item in paths:
-            source = item.expanduser().resolve(strict=True)
-            if not source.is_file():
-                raise ValueError(f"Only individual files can be imported for now: {source}")
-            evidence_id = str(uuid.uuid4())
-            destination = (case_dir / "evidence" / evidence_id / source.name).resolve()
-            try:
-                destination.relative_to((case_dir / "evidence").resolve())
-            except ValueError as exc:
-                raise ValueError("Evidence destination escaped the case evidence directory.") from exc
-            digest, source_stat = _copy_and_hash(source, destination)
-            duplicate = None
-            row = conn.execute("SELECT evidence_id FROM evidence_items WHERE sha256=? LIMIT 1",
-                               (digest,)).fetchone()
-            duplicate = row["evidence_id"] if row else None
-            record = {
-                "evidence_id": evidence_id, "source_path": str(source),
-                "evidence_path": str(destination), "file_name": source.name,
-                "file_size": source_stat.st_size,
-                "modified_at": datetime.fromtimestamp(source_stat.st_mtime, timezone.utc).isoformat(timespec="seconds"),
-                "imported_at": utc_now(), "examiner": examiner, "sha256": digest,
-                "hash_status": "complete", "copy_mode": "managed_copy", "duplicate_of": duplicate,
-            }
-            try:
-                conn.execute("""INSERT INTO evidence_items
-                    (evidence_id, source_path, evidence_path, file_name, file_size, modified_at,
-                     imported_at, examiner, sha256, hash_status, copy_mode, duplicate_of)
-                    VALUES (:evidence_id, :source_path, :evidence_path, :file_name, :file_size,
-                     :modified_at, :imported_at, :examiner, :sha256, :hash_status, :copy_mode, :duplicate_of)""", record)
-                _audit(conn, examiner, "evidence_imported", {
+    try:
+        with _connect(case_dir) as conn:
+            for item in paths:
+                source = item.expanduser().resolve(strict=True)
+                if not source.is_file():
+                    raise ValueError(f"Only individual files can be imported for now: {source}")
+                evidence_id = str(uuid.uuid4())
+                destination = (case_dir / "evidence" / evidence_id / source.name).resolve()
+                try:
+                    destination.relative_to((case_dir / "evidence").resolve())
+                except ValueError as exc:
+                    raise ValueError("Evidence destination escaped the case evidence directory.") from exc
+                digest, source_stat = _copy_and_hash(source, destination)
+                row = conn.execute("SELECT evidence_id FROM evidence_items WHERE sha256=? LIMIT 1",
+                                   (digest,)).fetchone()
+                duplicate = row["evidence_id"] if row else None
+                record = {
                     "evidence_id": evidence_id, "source_path": str(source),
-                    "evidence_path": str(destination), "sha256": digest,
-                    "copy_mode": "managed_copy", "duplicate_of": duplicate,
-                })
-            except Exception:
-                destination.unlink(missing_ok=True)
-                raise
-            imported.append(record)
-        conn.commit()
+                    "evidence_path": str(destination), "file_name": source.name,
+                    "file_size": source_stat.st_size,
+                    "modified_at": datetime.fromtimestamp(source_stat.st_mtime, timezone.utc).isoformat(timespec="seconds"),
+                    "imported_at": utc_now(), "examiner": examiner, "sha256": digest,
+                    "hash_status": "complete", "copy_mode": "managed_copy", "duplicate_of": duplicate,
+                }
+                try:
+                    conn.execute("""INSERT INTO evidence_items
+                        (evidence_id, source_path, evidence_path, file_name, file_size, modified_at,
+                         imported_at, examiner, sha256, hash_status, copy_mode, duplicate_of)
+                        VALUES (:evidence_id, :source_path, :evidence_path, :file_name, :file_size,
+                         :modified_at, :imported_at, :examiner, :sha256, :hash_status, :copy_mode, :duplicate_of)""", record)
+                    _audit(conn, examiner, "evidence_imported", {
+                        "evidence_id": evidence_id, "source_path": str(source),
+                        "evidence_path": str(destination), "sha256": digest,
+                        "copy_mode": "managed_copy", "duplicate_of": duplicate,
+                    })
+                except Exception:
+                    destination.unlink(missing_ok=True)
+                    raise
+                imported.append(record)
+            conn.commit()
+    except Exception:
+        for record in imported:
+            managed_path = Path(record["evidence_path"])
+            managed_path.unlink(missing_ok=True)
+            try:
+                managed_path.parent.rmdir()
+            except OSError:
+                pass
+        raise
     return imported
