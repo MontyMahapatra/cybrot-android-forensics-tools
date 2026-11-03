@@ -212,7 +212,7 @@ def analyze_evidence(case_dir: Path, evidence_id: str, actor: str) -> dict[str, 
     evidence = get_evidence(case_dir, evidence_id)
     if not evidence:
         raise KeyError(f"Evidence item not found: {evidence_id}")
-    path = Path(evidence["source_path"])
+    path = Path(evidence.get("evidence_path") or evidence["source_path"])
     if not path.is_file():
         raise FileNotFoundError(f"Evidence source is unavailable: {path}")
     if not evidence.get("sha256") or evidence.get("hash_status") != "complete":
