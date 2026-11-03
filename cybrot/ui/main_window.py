@@ -33,7 +33,7 @@ class CybrotApp(tk.Tk):
         self.title("Cybrot Android Forensics Tool")
         self.geometry("1180x760")
         self.minsize(920, 600)
-        self.configure(bg="#f3f6fa")
+        self.configure(bg="#0b1220")
         self.case: dict | None = None
         self.settings = load_settings()
         self.plugin_records: list[PluginRecord] = []
@@ -43,26 +43,56 @@ class CybrotApp(tk.Tk):
         self._refresh_case()
 
     def _style(self) -> None:
+        # Dark workstation palette. Keep styling centralized so the UI can
+        # later move to another desktop toolkit without changing forensic services.
+        colors = {
+            "bg": "#0b1220", "surface": "#111c2e", "surface_alt": "#17243a",
+            "header": "#07101d", "text": "#e6edf7", "muted": "#9aabc2",
+            "accent": "#38bdf8", "accent_text": "#07101d", "border": "#26364d",
+            "selection": "#164e63", "warning": "#fbbf24",
+        }
+        self.colors = colors
         style = ttk.Style(self)
-        try:
-            style.theme_use("vista")
-        except tk.TclError:
-            style.theme_use("clam")
-        style.configure("TFrame", background="#f3f6fa")
-        style.configure("Card.TFrame", background="#ffffff")
-        style.configure("TLabel", background="#f3f6fa", foreground="#233247", font=("Segoe UI", 10))
-        style.configure("Card.TLabel", background="#ffffff", foreground="#233247", font=("Segoe UI", 10))
-        style.configure("Brand.TLabel", background="#10243a", foreground="#ffffff", font=("Segoe UI", 17, "bold"))
-        style.configure("Subtitle.TLabel", background="#10243a", foreground="#bdcddd", font=("Segoe UI", 10))
-        style.configure("TButton", font=("Segoe UI", 10), padding=(10, 7))
-        style.configure("Accent.TButton", font=("Segoe UI", 10, "bold"), padding=(11, 8))
-        style.configure("Treeview", rowheight=27, font=("Segoe UI", 9))
-        style.configure("Treeview.Heading", font=("Segoe UI", 9, "bold"))
-        style.configure("TNotebook", background="#f3f6fa", borderwidth=0)
-        style.configure("TNotebook.Tab", padding=(16, 9), font=("Segoe UI", 10))
+        style.theme_use("clam")
+        style.configure(".", background=colors["bg"], foreground=colors["text"],
+                        fieldbackground=colors["surface"], bordercolor=colors["border"],
+                        font=("Segoe UI", 10))
+        style.configure("TFrame", background=colors["bg"])
+        style.configure("Card.TFrame", background=colors["surface"])
+        style.configure("TLabel", background=colors["bg"], foreground=colors["text"])
+        style.configure("Card.TLabel", background=colors["surface"], foreground=colors["text"])
+        style.configure("Brand.TLabel", background=colors["header"], foreground="#ffffff",
+                        font=("Segoe UI", 17, "bold"))
+        style.configure("Subtitle.TLabel", background=colors["header"], foreground=colors["muted"])
+        style.configure("TButton", background=colors["surface_alt"], foreground=colors["text"],
+                        padding=(10, 7), borderwidth=1, focusthickness=2, focuscolor=colors["accent"])
+        style.map("TButton", background=[("active", colors["selection"]), ("disabled", colors["bg"])],
+                  foreground=[("disabled", colors["muted"])])
+        style.configure("Accent.TButton", background=colors["accent"], foreground=colors["accent_text"],
+                        font=("Segoe UI", 10, "bold"), padding=(11, 8))
+        style.map("Accent.TButton", background=[("active", "#7dd3fc")])
+        style.configure("TLabelframe", background=colors["bg"], foreground=colors["text"],
+                        bordercolor=colors["border"])
+        style.configure("TLabelframe.Label", background=colors["bg"], foreground=colors["muted"])
+        style.configure("Treeview", background=colors["surface"], fieldbackground=colors["surface"],
+                        foreground=colors["text"], rowheight=29, bordercolor=colors["border"])
+        style.map("Treeview", background=[("selected", colors["selection"])],
+                  foreground=[("selected", "#ffffff")])
+        style.configure("Treeview.Heading", background=colors["surface_alt"],
+                        foreground=colors["text"], font=("Segoe UI", 9, "bold"))
+        style.map("Treeview.Heading", background=[("active", colors["selection"])])
+        style.configure("TNotebook", background=colors["bg"], borderwidth=0)
+        style.configure("TNotebook.Tab", background=colors["surface_alt"], foreground=colors["muted"],
+                        padding=(16, 9), font=("Segoe UI", 10))
+        style.map("TNotebook.Tab", background=[("selected", colors["surface"])],
+                  foreground=[("selected", colors["text"])])
+        style.configure("TEntry", fieldbackground=colors["surface"], foreground=colors["text"],
+                        insertcolor=colors["text"], bordercolor=colors["border"])
+        style.configure("TProgressbar", troughcolor=colors["surface_alt"],
+                        background=colors["accent"])
 
     def _build_shell(self) -> None:
-        header = tk.Frame(self, bg="#10243a", height=74)
+        header = tk.Frame(self, bg=self.colors["header"], height=74)
         header.pack(fill="x")
         header.pack_propagate(False)
         ttk.Label(header, text="CYBROT", style="Brand.TLabel").pack(side="left", padx=(22, 9), pady=16)
@@ -78,7 +108,7 @@ class CybrotApp(tk.Tk):
         self.import_button.pack(side="left")
         self.import_folder_button = ttk.Button(toolbar, text="Add evidence folder", command=self.add_evidence_folder, state="disabled")
         self.import_folder_button.pack(side="left", padx=(8, 0))
-        ttk.Label(toolbar, text="Case files stay on this computer", foreground="#60758b").pack(side="right")
+        ttk.Label(toolbar, text="Managed evidence copies · original sources remain untouched", foreground=self.colors["muted"]).pack(side="right")
 
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=18, pady=(0, 18))
@@ -102,7 +132,7 @@ class CybrotApp(tk.Tk):
             "1. Create a case and choose an empty folder for its case database.",
             "2. Add evidence files. Cybrot records their paths and calculates SHA-256 hashes.",
             "3. Use the Add-ons tab to see installed feature pages and their versions.",
-            "4. Keep original evidence at its source path; the current importer does not copy it.",
+            "4. Cybrot stores a verified managed copy and records the original source path.",
         ]
         for line in lines:
             ttk.Label(quick, text=line, style="Card.TLabel").pack(anchor="w", pady=3)
@@ -283,7 +313,7 @@ class CybrotApp(tk.Tk):
 
     def _import_complete(self, added: list[dict]) -> None:
         failed = sum(item["hash_status"] != "complete" for item in added)
-        text = f"Cataloged {len(added)} file(s). Original files were referenced in place."
+        text = f"Cataloged {len(added)} file(s) as verified managed copies. Original source files were not modified."
         if failed:
             text += f"\nHashing failed for {failed} file(s)."
         self._refresh_case()
