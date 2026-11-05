@@ -6,13 +6,16 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from cybrot.case_store import list_evidence
+from cybrot.application.services import EvidenceService
 
 
 class EvidenceCatalog:
     name = "Evidence Catalog"
     version = "1.0.0"
     description = "Review imported evidence metadata, hash status, duplicates, and source locations."
+
+    def __init__(self) -> None:
+        self.evidence_service = EvidenceService()
 
     def create_page(self, parent: ttk.Frame, context):
         header = ttk.Frame(parent)
@@ -44,7 +47,7 @@ class EvidenceCatalog:
             if not case_dir:
                 status.configure(text="Open or create a case to view its evidence.")
                 return
-            records = list_evidence(case_dir)
+            records = self.evidence_service.list_evidence(case_dir)
             for record in records:
                 tree.insert("", "end", values=(record["file_name"], record["file_size"],
                     record["sha256"] or "—", record["hash_status"], record["duplicate_of"] or "—",
@@ -57,3 +60,4 @@ class EvidenceCatalog:
 
 def create_plugin():
     return EvidenceCatalog()
+

@@ -2,6 +2,13 @@
 
 Notable project changes are recorded here. Version numbers follow Semantic Versioning where practical.
 
+## 0.3.0 — 2026-11-05
+
+- Added in-process case, evidence, analysis, integrity, audit, timeline, SQLite-view, and report services.
+- Routed the Tkinter case and evidence workflows and all existing add-on workflows through application services.
+- Moved extracted-folder enumeration and HTML report generation out of Tkinter callbacks.
+- Added service-level tests for case/evidence, parser orchestration, integrity, timeline, audit, SQLite viewing, and HTML reports.
+
 ## 0.2.1 — 2026-11-05
 
 - Added automated regression coverage for case storage, evidence integrity, parser behavior, SQLite viewing, and add-on loading.

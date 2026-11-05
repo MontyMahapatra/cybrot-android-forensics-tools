@@ -3,14 +3,18 @@
 from pathlib import Path
 from tkinter import ttk
 
-from cybrot.case_store import list_evidence, record_event
-from cybrot.raw_sqlite import list_tables, table_preview
+from cybrot.application.services import AuditService, EvidenceService, SQLiteViewService
 
 
 class SQLiteViewer:
     name = "SQLite Viewer"
     version = "1.0.0"
     description = "Inspect tables and rows from SQLite evidence files using read-only connections."
+
+    def __init__(self) -> None:
+        self.evidence_service = EvidenceService()
+        self.audit_service = AuditService()
+        self.sqlite_service = SQLiteViewService()
 
     def create_page(self, parent: ttk.Frame, context):
         ttk.Label(parent, text="SQLite evidence viewer", font=("Segoe UI", 16, "bold")).pack(anchor="w")
@@ -40,8 +44,8 @@ class SQLiteViewer:
             if not case_dir or not record or not table:
                 return
             try:
-                columns, rows = table_preview(Path(record["source_path"]), table)
-                record_event(case_dir, context.get_case()["examiner"], "raw_database_viewed", {
+                columns, rows = self.sqlite_service.preview_table(Path(record["source_path"]), table)
+                self.audit_service.record_event(case_dir, context.get_case()["examiner"], "raw_database_viewed", {
                     "evidence_id": record["evidence_id"], "table": table, "rows_shown": len(rows),
                 })
                 if row_tree:
@@ -70,7 +74,7 @@ class SQLiteViewer:
             if not selected:
                 return
             try:
-                tables = list_tables(Path(selected["source_path"]))
+                tables = self.sqlite_service.list_tables(Path(selected["source_path"]))
                 table_box["values"] = tables
                 if tables:
                     table_box.current(0)
@@ -93,7 +97,7 @@ class SQLiteViewer:
             if not case_dir:
                 status.configure(text="Open a case to inspect a database.")
                 return
-            records = list_evidence(case_dir)
+            records = self.evidence_service.list_evidence(case_dir)
             for record in records:
                 label = f"{record['file_name']}  |  {record['evidence_id'][:8]}"
                 evidence_records[label] = record
@@ -110,3 +114,4 @@ class SQLiteViewer:
 
 def create_plugin():
     return SQLiteViewer()
+
