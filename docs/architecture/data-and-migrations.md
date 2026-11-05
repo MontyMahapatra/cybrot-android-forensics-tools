@@ -1,6 +1,6 @@
 # Data and migration policy proposal
 
-**Status:** Proposed for Phase 2 review. No schema changes are made here.
+**Status:** Accepted for Phase 2 review. Phase 3 adds no schema changes.
 
 ## Current storage facts
 

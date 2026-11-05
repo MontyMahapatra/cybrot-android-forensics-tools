@@ -2,13 +2,16 @@
 
 from tkinter import ttk
 
-from cybrot.case_store import list_audit_events
+from cybrot.application.services import AuditService
 
 
 class AuditLog:
     name = "Audit Log"
     version = "1.0.0"
     description = "Browse case events and recorded processing actions."
+
+    def __init__(self) -> None:
+        self.audit_service = AuditService()
 
     def create_page(self, parent: ttk.Frame, context):
         header = ttk.Frame(parent)
@@ -30,7 +33,7 @@ class AuditLog:
             if not case_dir:
                 status.configure(text="Open or create a case to view its audit log.")
                 return
-            events = list_audit_events(case_dir, limit=1000)
+            events = self.audit_service.list_events(case_dir, limit=1000)
             for event in events:
                 tree.insert("", "end", values=(event["occurred_at"], event["actor"],
                     event["action"], event["details_json"]))
@@ -43,3 +46,4 @@ class AuditLog:
 
 def create_plugin():
     return AuditLog()
+

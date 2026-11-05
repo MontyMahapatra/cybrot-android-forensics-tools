@@ -1,6 +1,6 @@
 # Service contracts proposal
 
-**Status:** Proposed for Phase 2 review. Signatures below are illustrative and are not yet public implementation interfaces.
+**Status:** Accepted for Phase 3. Case, evidence, analysis, integrity, audit, timeline, SQLite-view, and report service entry points are implemented in `cybrot/application/services/`.
 
 ## Contract conventions
 
@@ -63,7 +63,7 @@ class ReportService(Protocol):
     def export(self, request: ReportRequest) -> ReportResult: ...
 ```
 
-The contracts deliberately omit GUI choices such as file dialogs and message boxes. The presentation layer gathers those values and passes them to a service.
+The contracts deliberately omit GUI choices such as file dialogs and message boxes. The presentation layer gathers those values and passes them to a service. The current add-ons call the implemented services directly; legacy case-store and parser functions remain the underlying adapters during this incremental migration.
 
 ## Error contract
 

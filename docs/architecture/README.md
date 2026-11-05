@@ -1,6 +1,6 @@
 # Cybrot service architecture proposal
 
-**Status:** Proposed for Phase 2 review. No service boundary or database change is implemented by this document.
+**Status:** Phase 2 architecture approved by the user on 2026-11-05. Phase 3 service extraction is implemented in the current development branch.
 
 This proposal describes how Cybrot can add investigation features while keeping the existing Tkinter application usable. The current case store and parser already contain reusable Python processing logic. The next step is to put a documented application-service boundary around those operations, then move UI callers across that boundary incrementally.
 
@@ -54,5 +54,5 @@ This is a target layout, not a request to create empty packages. A package shoul
 - [ADR-0001: in-process service boundary](decisions/ADR-0001-in-process-service-boundary.md)
 - [ADR-0002: analysis-run history](decisions/ADR-0002-analysis-run-history.md)
 
-Phase 3 implementation should begin only after these proposed interfaces and ownership rules are reviewed.
+The first Phase 3 slice is now implemented: case, evidence, analysis, integrity, audit, timeline, SQLite-view, and report operations are exposed through application services. The database schema is unchanged. See [Phase 3 case and evidence service report](phase-3-service-boundary.md).
 

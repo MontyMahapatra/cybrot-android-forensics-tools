@@ -1,6 +1,6 @@
 # Module boundaries proposal
 
-**Status:** Proposed for Phase 2 review.
+**Status:** Accepted for Phase 3 implementation. Current service modules are listed below.
 
 ## Ownership map
 
@@ -27,6 +27,18 @@
 - `PluginService`: validate manifests and register extensions against the approved API.
 
 These services are logical responsibilities. They need not each become a separate file until implementation requires it.
+
+## Implemented service modules
+
+- `case_service.py`: case create/open.
+- `evidence_service.py`: evidence listing, file import, and extracted-directory enumeration.
+- `analysis_service.py`: supported parser invocation and artifact retrieval.
+- `ParserService` in `analysis_service.py`: supported parser listing and version-aware parser invocation.
+- `integrity_service.py`: evidence hash verification.
+- `audit_service.py`: audit-event listing and recording.
+- `timeline_service.py`: event-time filtering and chronological ordering.
+- `sqlite_view_service.py`: read-only table listing and previews.
+- `report_service.py`: HTML report construction, export, hashing, and export audit event.
 
 ## Dependency rules
 

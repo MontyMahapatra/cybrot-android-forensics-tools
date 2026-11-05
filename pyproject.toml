@@ -1,6 +1,6 @@
 [project]
 name = "cybrot-android-forensics-tools"
-version = "0.2.1"
+version = "0.3.0"
 description = "Modular Windows case-management and Android SQLite artifact review utility"
 readme = "README.md"
 requires-python = ">=3.10"
