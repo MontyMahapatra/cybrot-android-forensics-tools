@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -19,13 +20,13 @@ def _connect_read_only(path: Path) -> sqlite3.Connection:
 
 
 def list_tables(path: Path) -> list[str]:
-    with _connect_read_only(path) as connection:
+    with closing(_connect_read_only(path)) as connection:
         return [row[0] for row in connection.execute(
             "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
 
 
 def table_preview(path: Path, table: str, limit: int = 200) -> tuple[list[str], list[list[Any]]]:
-    with _connect_read_only(path) as connection:
+    with closing(_connect_read_only(path)) as connection:
         allowed = {row[0] for row in connection.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
         if table not in allowed:
@@ -36,3 +37,4 @@ def table_preview(path: Path, table: str, limit: int = 200) -> tuple[list[str], 
         for row in rows:
             values.append(["[binary data]" if isinstance(value, bytes) else value for value in row])
         return columns, values
+

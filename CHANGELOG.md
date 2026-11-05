@@ -2,6 +2,12 @@
 
 Notable project changes are recorded here. Version numbers follow Semantic Versioning where practical.
 
+## 0.2.1 — 2026-11-05
+
+- Added automated regression coverage for case storage, evidence integrity, parser behavior, SQLite viewing, and add-on loading.
+- Closed read-only SQLite viewer connections after each operation to avoid holding evidence files open on Windows.
+- Added the regression suite to the Windows build workflow.
+
 ## 0.2.0 — 2026-10-30
 
 - Added modular Windows desktop shell with a versioned add-on API.
@@ -15,3 +21,4 @@ Notable project changes are recorded here. Version numbers follow Semantic Versi
 
 - Established initial product scope and examiner workflow documentation.
 - Added the first case foundation prototype.
+
