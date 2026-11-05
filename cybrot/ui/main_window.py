@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from cybrot.case_store import create_case, list_audit_events, list_evidence, open_case
+from cybrot.application.services import CaseService, CreateCaseRequest, EvidenceService
 from cybrot.plugin_api import PluginContext
 from cybrot.plugin_loader import PluginRecord, discover_plugins
 from cybrot.settings import load_settings, save_settings
@@ -35,6 +35,8 @@ class CybrotApp(tk.Tk):
         self.minsize(920, 600)
         self.configure(bg="#f3f6fa")
         self.case: dict | None = None
+        self.case_service = CaseService()
+        self.evidence_service = EvidenceService()
         self.settings = load_settings()
         self.plugin_records: list[PluginRecord] = []
         self._style()
@@ -189,7 +191,7 @@ class CybrotApp(tk.Tk):
         if not dialog.result:
             return
         try:
-            self.case = create_case(**dialog.result)
+            self.case = self.case_service.create_case(dialog.result)
             self._refresh_case()
         except Exception as exc:
             messagebox.showerror("Could not create case", str(exc), parent=self)
@@ -199,7 +201,7 @@ class CybrotApp(tk.Tk):
         if not folder:
             return
         try:
-            self.case = open_case(Path(folder))
+            self.case = self.case_service.open_case(Path(folder))
             self._refresh_case()
         except Exception as exc:
             messagebox.showerror("Could not open case", str(exc), parent=self)
@@ -218,25 +220,14 @@ class CybrotApp(tk.Tk):
         folder = filedialog.askdirectory(title="Select an extracted Android evidence folder", parent=self)
         if not folder:
             return
-        case_dir = Path(self.case["directory"]).resolve()
-
-        def collect_and_import():
-            files = []
-            for path in Path(folder).rglob("*"):
-                if path.is_symlink() or not path.is_file():
-                    continue
-                resolved = path.resolve()
-                try:
-                    resolved.relative_to(case_dir)
-                    continue
-                except ValueError:
-                    pass
-                files.append(resolved)
-            if not files:
-                raise ValueError("No regular evidence files were found in that folder.")
-            return self._import_files(tuple(str(path) for path in files))
-
-        self._start_background("Hashing and cataloging folder contents…", collect_and_import, self._import_complete)
+        case_dir = Path(self.case["directory"])
+        actor = self.case["examiner"]
+        self._start_background(
+            "Hashing and cataloging folder contents…",
+            lambda: self.evidence_service.import_directory(
+                case_dir, Path(folder), actor),
+            self._import_complete,
+        )
 
     def _start_background(self, title: str, work, on_complete) -> None:
         dialog = tk.Toplevel(self)
@@ -292,8 +283,8 @@ class CybrotApp(tk.Tk):
     def _import_files(self, paths: tuple[str, ...]) -> list[dict]:
         if not self.case:
             raise ValueError("Open a case before importing evidence.")
-        from cybrot.case_store import import_evidence
-        return import_evidence(Path(self.case["directory"]), [Path(item) for item in paths], self.case["examiner"])
+        return self.evidence_service.import_files(
+            Path(self.case["directory"]), [Path(item) for item in paths], self.case["examiner"])
 
     def _refresh_case(self) -> None:
         if not self.case:
@@ -302,7 +293,7 @@ class CybrotApp(tk.Tk):
             self.import_folder_button.configure(state="disabled")
             self.case_summary.configure(text="No case is open. Create a case to begin.")
             return
-        evidence_count = len(list_evidence(Path(self.case["directory"])))
+        evidence_count = len(self.evidence_service.list_evidence(Path(self.case["directory"])))
         self.case_label.configure(text=f"CASE  {self.case['case_id']}")
         self.import_button.configure(state="normal")
         self.import_folder_button.configure(state="normal")
@@ -324,7 +315,7 @@ class CaseDialog(tk.Toplevel):
     def __init__(self, parent: CybrotApp) -> None:
         super().__init__(parent)
         self.parent = parent
-        self.result: dict | None = None
+        self.result: CreateCaseRequest | None = None
         self.title("Create a Cybrot case")
         self.resizable(False, False)
         self.transient(parent)
@@ -370,8 +361,9 @@ class CaseDialog(tk.Toplevel):
         if not folder:
             messagebox.showerror("Choose a folder", "Select a folder for this case.", parent=self)
             return
-        self.result = {
-            "case_dir": Path(folder), "case_id": values["case_id"], "name": values["name"],
-            "examiner": values["examiner"], "organization": values["organization"], "notes": values["notes"],
-        }
+        self.result = CreateCaseRequest(
+            case_dir=Path(folder), case_id=values["case_id"], name=values["name"],
+            examiner=values["examiner"], organization=values["organization"], notes=values["notes"],
+        )
         self.destroy()
+

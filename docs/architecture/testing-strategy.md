@@ -1,6 +1,6 @@
 # Testing strategy proposal
 
-**Status:** Proposed for Phase 2 review.
+**Status:** Accepted for Phase 2 review and applied to Phase 3.
 
 ## Test layers
 
@@ -23,7 +23,7 @@ Tests must verify that parsing and SQLite viewing use read-only access, source b
 
 ## Current baseline
 
-The 0.2.1 development branch adds 14 standard-library `unittest` tests for case storage, evidence hashing/verification, schema migration, selected Android SQLite layouts, read-only SQLite viewing, add-on discovery/loading, and release metadata. These tests validate software behavior with synthetic fixtures; they do not independently validate parser accuracy against Android device acquisitions.
+The current development branch has 22 standard-library `unittest` tests for case/evidence storage, service boundaries, evidence hashing/verification, schema migration, selected Android SQLite layouts, read-only SQLite viewing, audit and timeline services, HTML report escaping/export, add-on discovery/loading, and release metadata. These tests validate software behavior with synthetic fixtures; they do not independently validate parser accuracy against Android device acquisitions.
 
 Future feature work should add tests in the same change as the feature, with a clear mapping from feature ID to test module and documentation.
 

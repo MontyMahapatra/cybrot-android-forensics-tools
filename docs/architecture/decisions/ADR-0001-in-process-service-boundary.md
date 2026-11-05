@@ -1,6 +1,6 @@
 # ADR 0001 In-process service boundary
 
-**Status:** Proposed
+**Status:** Accepted by the user on 2026-11-05; initial service layer implemented.
 
 ## Context
 
@@ -19,5 +19,5 @@ Introduce an in-process application-service layer. Keep forensic processing in r
 
 ## Review gate
 
-Approve or revise this boundary before Phase 3 extracts production service implementations.
+The initial implementation routes current workflows through in-process service classes. Further extraction remains incremental and must preserve Tkinter behavior.
 

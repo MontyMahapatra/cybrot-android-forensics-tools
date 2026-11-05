@@ -6,13 +6,17 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from cybrot.case_store import list_evidence, verify_evidence
+from cybrot.application.services import EvidenceService, IntegrityService
 
 
 class IntegrityCheck:
     name = "Integrity Check"
     version = "1.0.0"
     description = "Recalculate evidence hashes and record a comparison in the case audit log."
+
+    def __init__(self) -> None:
+        self.evidence_service = EvidenceService()
+        self.integrity_service = IntegrityService()
 
     def create_page(self, parent: ttk.Frame, context):
         ttk.Label(parent, text="Evidence integrity", font=("Segoe UI", 16, "bold")).pack(anchor="w")
@@ -38,7 +42,7 @@ class IntegrityCheck:
             if not case_dir:
                 status.configure(text="Open or create a case to verify evidence.")
                 return
-            for record in list_evidence(case_dir):
+            for record in self.evidence_service.list_evidence(case_dir):
                 tree.insert("", "end", iid=record["evidence_id"], values=(
                     record["file_name"], record["sha256"] or "No baseline hash", record["source_path"]))
             status.configure(text="Ready")
@@ -60,7 +64,7 @@ class IntegrityCheck:
 
             def worker():
                 try:
-                    result_queue.put((True, verify_evidence(case_dir, evidence_id, case["examiner"])))
+                    result_queue.put((True, self.integrity_service.verify(case_dir, evidence_id, case["examiner"])))
                 except Exception as exc:
                     result_queue.put((False, exc))
 
@@ -89,3 +93,4 @@ class IntegrityCheck:
 
 def create_plugin():
     return IntegrityCheck()
+

@@ -6,14 +6,17 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-from cybrot.android_parser import analyze_evidence
-from cybrot.case_store import list_artifacts, list_evidence
+from cybrot.application.services import AnalysisService, EvidenceService
 
 
 class AndroidAnalysis:
     name = "Android Analysis"
     version = "1.0.0"
     description = "Extract supported SMS, call, contact, and Chrome history records from Android SQLite databases."
+
+    def __init__(self) -> None:
+        self.analysis_service = AnalysisService()
+        self.evidence_service = EvidenceService()
 
     def create_page(self, parent: ttk.Frame, context):
         ttk.Label(parent, text="Android artifact analysis", font=("Segoe UI", 16, "bold")).pack(anchor="w")
@@ -59,10 +62,10 @@ class AndroidAnalysis:
                 details.insert("1.0", "No case open.")
                 details.configure(state="disabled")
                 return
-            for item in list_evidence(case_dir):
+            for item in self.evidence_service.list_evidence(case_dir):
                 evidence.insert("", "end", iid=item["evidence_id"], values=(
                     item["file_name"], item["file_size"], item["sha256"] or "No hash"))
-            artifacts = list_artifacts(case_dir)
+            artifacts = self.analysis_service.list_artifacts(case_dir)
             for item in artifacts:
                 results.insert("", "end", iid=item["artifact_id"], values=(
                     item["artifact_type"], item["event_time"] or "—", item["title"],
@@ -76,7 +79,8 @@ class AndroidAnalysis:
             case_dir = context.case_directory()
             if not case_dir:
                 return
-            item = next((item for item in list_artifacts(case_dir) if item["artifact_id"] == selection[0]), None)
+            item = next((item for item in self.analysis_service.list_artifacts(case_dir)
+                         if item["artifact_id"] == selection[0]), None)
             if not item:
                 return
             display = {"type": item["artifact_type"], "time_utc": item["event_time"],
@@ -103,7 +107,7 @@ class AndroidAnalysis:
 
             def worker():
                 try:
-                    result_queue.put((True, analyze_evidence(case_dir, evidence_id, case["examiner"])))
+                    result_queue.put((True, self.analysis_service.analyze(case_dir, evidence_id, case["examiner"])))
                 except Exception as exc:
                     result_queue.put((False, exc))
 
@@ -133,3 +137,4 @@ class AndroidAnalysis:
 
 def create_plugin():
     return AndroidAnalysis()
+

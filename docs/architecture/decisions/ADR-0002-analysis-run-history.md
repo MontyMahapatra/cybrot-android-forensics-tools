@@ -1,6 +1,6 @@
 # ADR 0002 Preserve analysis runs
 
-**Status:** Proposed
+**Status:** Accepted as a design direction by the user on 2026-11-05; schema change not implemented.
 
 ## Context
 
@@ -19,5 +19,5 @@ Represent each analysis execution as a distinct run with a stable identifier, pa
 
 ## Review gate
 
-Approve the data model and migration plan before implementing the schema change. This ADR does not authorize a database migration by itself.
+The user approved this data direction, but this ADR does not define the exact migration. A versioned migration design, legacy-result mapping, and tests are still required before changing the schema.
 

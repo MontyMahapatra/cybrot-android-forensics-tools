@@ -2,13 +2,16 @@
 
 from tkinter import ttk
 
-from cybrot.case_store import list_artifacts
+from cybrot.application.services import TimelineService
 
 
 class Timeline:
     name = "Timeline"
     version = "1.0.0"
     description = "Review supported parsed events in time order with source references."
+
+    def __init__(self) -> None:
+        self.timeline_service = TimelineService()
 
     def create_page(self, parent: ttk.Frame, context):
         ttk.Label(parent, text="Case timeline", font=("Segoe UI", 16, "bold")).pack(anchor="w")
@@ -39,9 +42,8 @@ class Timeline:
                 status.configure(text="Open a case to review its timeline.")
                 return
             kind = type_filter.get()
-            records = [item for item in list_artifacts(case_dir)
-                       if (kind == "All types" or item["artifact_type"] == kind) and item["event_time"]]
-            records.sort(key=lambda item: item["event_time"])
+            records = self.timeline_service.query(
+                case_dir, None if kind == "All types" else kind)
             for item in records:
                 tree.insert("", "end", values=(item["event_time"], item["artifact_type"], item["title"],
                     item["file_name"], item["source_locator"]))
@@ -54,3 +56,4 @@ class Timeline:
 
 def create_plugin():
     return Timeline()
+
