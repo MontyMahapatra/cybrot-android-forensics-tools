@@ -11,8 +11,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
-from cybrot.plugin_api import PLUGIN_API_VERSION
+# Add project root to Python path
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from cybrot.plugin_api import PLUGIN_API_VERSION
 
 @dataclass
 class PluginRecord:
